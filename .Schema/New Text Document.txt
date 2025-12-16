@@ -1,0 +1,125 @@
+-- ==========================================
+-- 0. CLEANUP (Optional: Reset Database)
+-- ==========================================
+-- DROP TABLE IF EXISTS reviews, messages, contracts, proposals, jobs, freelancer_skills, skills, admins, clients, freelancers, users CASCADE;
+
+-- ==========================================
+-- 1. USER MANAGEMENT (Your Design)
+-- ==========================================
+
+-- Base Users Table
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(20) CHECK (role IN ('client', 'freelancer', 'admin')) NOT NULL,
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active','suspended','deleted')),
+    email_verified BOOLEAN DEFAULT FALSE,
+    last_login TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Freelancers Profile
+CREATE TABLE freelancers (
+    user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    bio TEXT,
+    hourly_rate DECIMAL(10, 2) DEFAULT 0.00,
+    portfolio_link VARCHAR(255),
+    profile_picture VARCHAR(255),
+    availability_status VARCHAR(20) DEFAULT 'available' CHECK (availability_status IN ('available','unavailable'))
+);
+
+-- Clients Profile
+CREATE TABLE clients (
+    user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    company_name VARCHAR(100),
+    company_website VARCHAR(255),
+    location VARCHAR(100),
+    phone_number VARCHAR(20),
+    industry VARCHAR(50),
+    profile_picture VARCHAR(255)
+);
+
+-- Admins Profile (Optimized)
+CREATE TABLE admins (
+    user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    department VARCHAR(50) DEFAULT 'General',
+    role_level VARCHAR(20) DEFAULT 'moderator' CHECK (role_level IN ('moderator','superadmin'))
+);
+
+-- Skills (Normalized)
+CREATE TABLE skills (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50) UNIQUE NOT NULL
+);
+
+-- Freelancer Skills Junction
+CREATE TABLE freelancer_skills (
+    freelancer_id INT REFERENCES freelancers(user_id) ON DELETE CASCADE,
+    skill_id INT REFERENCES skills(id) ON DELETE CASCADE,
+    PRIMARY KEY(freelancer_id, skill_id)
+);
+
+-- ==========================================
+-- 2. MARKETPLACE LOGIC (The Work)
+-- ==========================================
+
+-- Jobs
+CREATE TABLE jobs (
+    id SERIAL PRIMARY KEY,
+    client_id INT REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(150) NOT NULL,
+    description TEXT NOT NULL,
+    budget DECIMAL(10, 2) NOT NULL,
+    deadline TIMESTAMP,
+    status VARCHAR(20) DEFAULT 'open' CHECK (status IN ('open', 'hired', 'completed', 'cancelled')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Proposals (Bids)
+CREATE TABLE proposals (
+    id SERIAL PRIMARY KEY,
+    job_id INT REFERENCES jobs(id) ON DELETE CASCADE,
+    freelancer_id INT REFERENCES users(id) ON DELETE CASCADE,
+    bid_amount DECIMAL(10, 2) NOT NULL,
+    cover_letter TEXT,
+    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Contracts (The "Hired" Phase & Escrow)
+-- This is created when a proposal is accepted.
+CREATE TABLE contracts (
+    id SERIAL PRIMARY KEY,
+    job_id INT REFERENCES jobs(id) ON DELETE CASCADE,
+    freelancer_id INT REFERENCES users(id) ON DELETE CASCADE,
+    client_id INT REFERENCES users(id) ON DELETE CASCADE,
+    agreed_amount DECIMAL(10, 2) NOT NULL,
+    escrow_status VARCHAR(20) DEFAULT 'held' CHECK (escrow_status IN ('held', 'released', 'refunded')),
+    work_status VARCHAR(20) DEFAULT 'active' CHECK (work_status IN ('active', 'submitted', 'completed', 'disputed')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    end_date TIMESTAMP
+);
+
+-- Messages (Chat)
+CREATE TABLE messages (
+    id SERIAL PRIMARY KEY,
+    sender_id INT REFERENCES users(id) ON DELETE CASCADE,
+    receiver_id INT REFERENCES users(id) ON DELETE CASCADE,
+    job_id INT REFERENCES jobs(id) ON DELETE SET NULL, -- Optional: Link chat to a specific job
+    message_content TEXT NOT NULL,
+    is_read BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Reviews (Feedback)
+CREATE TABLE reviews (
+    id SERIAL PRIMARY KEY,
+    contract_id INT REFERENCES contracts(id) ON DELETE CASCADE,
+    reviewer_id INT REFERENCES users(id) ON DELETE CASCADE, -- Who wrote the review
+    reviewee_id INT REFERENCES users(id) ON DELETE CASCADE, -- Who received the review
+    rating INT CHECK (rating >= 1 AND rating <= 5),
+    comment TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
